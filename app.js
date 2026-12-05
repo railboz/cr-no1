@@ -247,6 +247,8 @@ function renderPlanning() {
   renderMobileView();
   const wb = $('#mdWeekBtn');
   if (wb) wb.textContent = mdMode() === 'week' ? '🗓️ Jour' : '📅 Semaine';
+  /* « Aujourd'hui » n'apparaît (mobile) que si on s'est éloigné d'aujourd'hui */
+  $('#todayBtn').classList.toggle('is-today', toISO(weekStart) === toISO(startOfWeek(new Date())) && mobileDayIdx === mobileTodayIdx());
 }
 function renderEstPanel() {
   const list = $('#estList');
@@ -326,14 +328,15 @@ function renderSummary() {
 function changeWeek(n) {
   weekStart = addDays(weekStart, n * 7);
   /* Changement de semaine : en vue jour, on repart toujours du lundi */
-  if (mdMode() === 'day') { mobileDayIdx = 0; mdSlideDir = n; }
+  if (mdMode() === 'day') { mobileDayIdx = toISO(weekStart) === toISO(startOfWeek(new Date())) ? mobileTodayIdx() : 0; mdSlideDir = n; }
   renderPlanning();
 }
 
 /* ---------- Vue mobile jour-par-jour + liste semaine (bouton Semaine) ---------- */
 let mobileDayIdx = (new Date().getDay() + 6) % 7;
 const mobileTodayIdx = () => (new Date().getDay() + 6) % 7;
-const mdMode = () => (state.settings.mobileView === 'week' ? 'week' : 'day');
+/* La vue mobile est désormais unique : bandeau des 7 jours + jour sélectionné + « À venir » */
+const mdMode = () => 'day';
 
 /* Animation de glissement (swipe jour précédent/suivant, semaine en vue Semaine) */
 let mdSlideDir = 0; /* 0 = aucune, 1 = entrée par la droite (suivant), -1 = par la gauche (précédent) */
@@ -351,98 +354,64 @@ function mdBump(wrap, dir) {
   wrap.classList.add(dir > 0 ? 'md-bump-next' : 'md-bump-prev');
 }
 
+/* Affichage mobile : « CHANTONNAY DISTRIBUTION » → « Chantonnay Distribution », « Shift: Drive » → « Drive » */
+const niceName = s => { const t = String(s || ''); return t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s'’-])(\p{L})/gu, (m, p, c) => p + c.toUpperCase()) : t; };
+const niceLabel = s => niceName(String(s || 'Shift').replace(/^shift\s*:\s*/i, '').trim() || 'Shift');
+const shortDay = (i, d) => DAYS_SHORT[i][0].toUpperCase() + DAYS_SHORT[i].slice(1) + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
+
 function renderMobileView() {
   const wrap = $('#mobileDayView');
   if (!wrap) return;
   const today = todayISO();
+  const day = addDays(weekStart, mobileDayIdx), iso = toISO(day);
+  const estOf = id => state.establishments.find(e => e.id === id);
+  const shiftsOn = d => state.shifts.filter(s => s.date === d && estOf(s.estId)).sort((a, b) => mins(a.start) - mins(b.start));
+  const absOn = d => state.absences.filter(a => a.start <= d && d <= a.end);
+  const absHtml = list => list.map(a => {
+    const meta = AB_TYPES[a.type] || AB_TYPES['Congés'];
+    return `<div class="md-absence" data-absence="1" style="border-color:${meta.color}55;color:${meta.color};background:${meta.color}14">${meta.icon} ${esc(a.type.toUpperCase())}</div>`;
+  }).join('');
 
-  if (mdMode() === 'week') {
-    /* ---- Liste verticale des 7 jours ---- */
-    let daysHtml = '';
-    for (let i = 0; i < 7; i++) {
-      const d = addDays(weekStart, i), iso = toISO(d);
-      const past = iso < today, isToday = iso === today;
-
-      const dayShifts = [];
-      state.establishments.forEach(est => {
-        state.shifts.filter(s => s.estId === est.id && s.date === iso).forEach(s => dayShifts.push({ s, est }));
-      });
-      dayShifts.sort((a, b) => mins(a.s.start) - mins(b.s.start));
-      const abs = state.absences.filter(a => a.start <= iso && iso <= a.end);
-
-      let cards = abs.map(a => {
-        const meta = AB_TYPES[a.type] || AB_TYPES['Congés'];
-        return `<div class="md-absence ${past ? 'past' : ''}" data-absence="1" style="border-color:${meta.color}55;color:${meta.color};background:${meta.color}14">${meta.icon} ${esc(a.type.toUpperCase())}</div>`;
-      }).join('');
-      cards += dayShifts.map(({ s, est }) => `
-        <button type="button" class="md-shift ${past ? 'past' : ''}" data-id="${s.id}" style="--c:${est.color}" title="${esc(s.note || '')}">
-          <span class="md-bar"></span>
-          <span class="md-row"><span class="md-time">${esc(s.start)} – ${esc(s.end)}</span><span class="md-estname">${esc(est.name)}</span><span class="md-dur">${fmtDur(durMinutes(s.start, s.end))}</span></span>
-          <span class="md-label">${esc(s.label || 'SHIFT')}</span>
-        </button>`).join('');
-      if (!cards) cards = `<button type="button" class="md-nochip" data-date="${iso}">ⓘ Aucun shift prévu</button>`;
-
-      daysHtml += `<div class="md-dayblock">
-        <div class="md-dayhead ${isToday ? 'today' : ''}">
-          <span class="md-hline"></span>
-          <span class="md-dhead">${DAYS_SHORT[i]} <b class="md-dnum">${d.getDate()}</b> ${MONTHS[d.getMonth()]}</span>
-          <span class="md-hline"></span>
-        </div>
-        <div class="md-cards">${cards}</div>
-      </div>`;
-    }
-
-    const sync = state.settings.skelloUrl ? '<button type="button" class="md-sync" title="Synchroniser Skello">⟳ Sync</button>' : '';
-    wrap.innerHTML = `
-      <div class="md-date">${sync}<b>Semaine ${isoWeek(weekStart)}</b> · ${esc(fmtRange(weekStart))}</div>
-      <div class="md-days">${daysHtml}</div>`;
-    mdPlayAnim(wrap);
-    return;
+  /* Bandeau des 7 jours (point = au moins un shift ou une absence) */
+  let strip = '';
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(weekStart, i), di = toISO(d);
+    const busy = shiftsOn(di).length || absOn(di).length;
+    strip += `<button type="button" class="md-dchip${i === mobileDayIdx ? ' sel' : ''}${di === today ? ' today' : ''}" data-idx="${i}" aria-pressed="${i === mobileDayIdx}" aria-label="${DAYS_LONG[i]} ${d.getDate()} ${MONTHS[d.getMonth()]}"><span>${DAYS_SHORT[i][0].toUpperCase()}</span><b>${d.getDate()}</b><u class="${busy ? '' : 'o'}"></u></button>`;
   }
 
-  /* ---- Vue jour (par défaut) ---- */
-  const day = addDays(weekStart, mobileDayIdx);
-  const iso = toISO(day);
-
-  let body = '';
+  let body, upcoming = '';
   if (!state.establishments.length) {
-    body = '<div class="md-empty" id="mdNoEst">🏢 Aucun établissement<br><span class="small">Touchez ici pour en ajouter un (menu → Établissements)</span></div>';
+    body = '<div class="md-empty" id="mdNoEst">Aucun établissement<br><span class="small">Touchez ici pour en ajouter un (menu → Établissements)</span></div>';
   } else {
-    state.establishments.forEach(est => {
-      const shifts = state.shifts.filter(s => s.estId === est.id && s.date === iso).sort((a, b) => mins(a.start) - mins(b.start));
-      const abs = state.absences.filter(a => a.start <= iso && iso <= a.end);
-      if (!shifts.length && !abs.length) return;
-      const total = shifts.reduce((t, s) => t + durMinutes(s.start, s.end), 0);
-      body += `<div class="md-est">
-        <div class="md-est-head" data-est="${est.id}">
-          <span class="est-dot" style="background:${est.color}"></span>
-          <span>${esc(est.name)}</span>
-          ${total ? `<span class="md-est-total">${fmtDur(total)}</span>` : ''}
-        </div>
-        ${abs.map(a => {
-          const meta = AB_TYPES[a.type] || AB_TYPES['Congés'];
-          return `<div class="md-absence" data-absence="1" style="border-color:${meta.color}55;color:${meta.color};background:${meta.color}14">${meta.icon} ${esc(a.type.toUpperCase())}</div>`;
-        }).join('')}
-        ${shifts.map(s => `
-          <button type="button" class="shift" data-id="${s.id}" style="background:linear-gradient(135deg, ${est.color}, ${shade(est.color, -0.3)})" title="${esc(s.note || '')}">
-            <span class="shift-time">${esc(s.start)} – ${esc(s.end)}</span>
-            <span class="shift-dur">${fmtDur(durMinutes(s.start, s.end))}</span>
-            <span class="shift-label">${esc(s.label || 'SHIFT')}</span>
-          </button>`).join('')}
-      </div>`;
-    });
-    if (!body) {
-      body = `<div class="md-empty">😌 Rien de prévu le ${DAYS_LONG[mobileDayIdx]} ${day.getDate()} ${MONTHS[day.getMonth()]}<br><span class="small">Touchez ici pour ajouter un shift</span></div>`;
+    /* Jour sélectionné : une grande carte par shift */
+    const kicker = (iso === today ? 'Aujourd’hui · ' : '') + shortDay(mobileDayIdx, day);
+    const ds = shiftsOn(iso);
+    const abs = absOn(iso);
+    const hero = ds.map((s, k) => {
+      const est = estOf(s.estId);
+      return `<button type="button" class="md-hero" data-id="${s.id}" style="--c:${est.color}" title="${esc(s.note || '')}">
+        <span class="md-hk"><span>${k === 0 ? esc(kicker) : ''}</span><span class="md-hdur">${fmtDur(durMinutes(s.start, s.end))}</span></span>
+        <span class="md-ht">${esc(s.start)} – ${esc(s.end)}</span>
+        <span class="md-hs">${esc(niceName(est.name))} · ${esc(niceLabel(s.label))}</span>
+      </button>`;
+    }).join('');
+    body = absHtml(abs) + (hero || (abs.length ? '' : `<button type="button" class="md-nochip" data-date="${iso}">ⓘ Aucun shift prévu</button>`));
+
+    /* « À venir » : shifts des jours suivants de la semaine affichée */
+    const rows = [];
+    for (let i = mobileDayIdx + 1; i < 7; i++) {
+      const d = addDays(weekStart, i);
+      shiftsOn(toISO(d)).forEach(s => {
+        const est = estOf(s.estId);
+        rows.push(`<button type="button" class="md-row2" data-id="${s.id}"><i class="md-dot" style="background:${est.color}"></i><span class="md-r2t"><b>${esc(s.start)} – ${esc(s.end)}</b><small>${esc(shortDay(i, d))} · ${esc(niceLabel(s.label))}</small></span><span class="md-r2d">${fmtDur(durMinutes(s.start, s.end))}</span></button>`);
+      });
     }
+    upcoming = `<div class="md-sech"><h2>À venir</h2><button type="button" class="md-addsmall" id="mdAdd">+ Ajouter un shift</button></div>
+      <div class="md-up">${rows.join('') || '<div class="md-nothing">Rien d’autre de prévu cette semaine</div>'}</div>`;
   }
 
-  /* ⟳ Sync compact dans la ligne de date (uniquement si une URL Skello est enregistrée) */
-  const sync = state.settings.skelloUrl ? '<button type="button" class="md-sync" title="Synchroniser Skello">⟳ Sync</button>' : '';
-
-  wrap.innerHTML = `
-    <div class="md-date">${sync}<b>${DAYS_LONG[mobileDayIdx]}</b> ${day.getDate()} ${MONTHS[day.getMonth()]} ${day.getFullYear()}${iso === today ? ' · <span class="md-today">aujourd&#39;hui</span>' : ''}</div>
-    <div class="md-list">${body}</div>
-    <button type="button" class="btn primary md-add" id="mdAdd">＋ Ajouter un shift</button>`;
+  wrap.innerHTML = `<div class="md-strip" role="group" aria-label="Jours de la semaine">${strip}</div><div class="md-list">${body}</div>${upcoming}`;
   mdPlayAnim(wrap);
 }
 /* ---------- Modal shift ---------- */
@@ -627,8 +596,9 @@ function renderStats() {
   $('#barsWeeks').innerHTML = weeks.map(w => {
     const pct = Math.round(w.min / max * 100);
     const cur = toISO(w.mon) === toISO(curWeek);
+    const showTip = w.min && (cur || w.min === max);
     return `<div class="bar-col">
-      <div class="bar-zone"><div class="bar ${cur ? 'cur' : ''}" style="height:${Math.max(3, pct)}%"><span class="bar-tip">${w.min ? fmtDur(w.min) : ''}</span></div></div>
+      <div class="bar-zone"><div class="bar ${cur ? 'cur' : ''}" style="height:${Math.max(3, pct)}%" title="S${isoWeek(w.mon)} · ${w.min ? fmtDur(w.min) : '0h'}"><span class="bar-tip">${showTip ? fmtDur(w.min) : ''}</span></div></div>
       <span class="bar-x">S${isoWeek(w.mon)}</span>
     </div>`;
   }).join('');
@@ -875,6 +845,7 @@ function renderRelayError(raw) {
   const err = relayUrlError(raw);
   el.textContent = err ? err + ' Aucun relais public ne sera utilisé tant que ce champ est rempli.' : '';
   el.classList.toggle('hidden', !err);
+  if (err) $('#icsAdvanced')?.setAttribute('open', ''); /* l'erreur ne doit jamais rester cachée */
   const input = $('#icsRelayUrl');
   if (input) input.setAttribute('aria-invalid', err ? 'true' : 'false');
 }
@@ -887,11 +858,16 @@ function renderRelayNotice(notice) {
   el.classList.toggle('hidden', !notice);
 }
 function updateSyncBtn() {
-  $('#syncIcsBtn').classList.toggle('hidden', !(state.settings.skelloUrl || '').trim());
+  const has = !!(state.settings.skelloUrl || '').trim();
+  $('#syncIcsBtn').classList.toggle('hidden', !has);
+  const top = $('#topSyncBtn');
+  if (top) top.classList.toggle('hidden', !has);
 }
 function setSyncBtn(mode) {
   const b = $('#syncIcsBtn');
   if (b) b.textContent = mode === 'busy' ? '⟳ Synchro…' : '⟳ Sync Skello';
+  const top = $('#topSyncBtn');
+  if (top) top.textContent = mode === 'busy' ? '⟳ Synchro…' : '⟳ Sync';
 }
 
 /* Récupère l'ICS depuis l'URL enregistrée : direct, puis relais privé, puis relais publics si bloqué */
@@ -1153,6 +1129,7 @@ function init() {
   /* Navigation semaines */
   $('#prevWeek').addEventListener('click', () => changeWeek(-1));
   $('#nextWeek').addEventListener('click', () => changeWeek(1));
+  $('#topSyncBtn').addEventListener('click', () => $('#syncIcsBtn')?.click());
   $('#todayBtn').addEventListener('click', () => { weekStart = startOfWeek(new Date()); mobileDayIdx = mobileTodayIdx(); renderPlanning(); });
   $('#jumpDate').addEventListener('change', () => {
     const v = $('#jumpDate').value;
@@ -1175,7 +1152,9 @@ function init() {
   const mdView = $('#mobileDayView');
   mdView.addEventListener('click', e => {
     if (e.target.closest('.md-sync')) { $('#syncIcsBtn')?.click(); return; }
-    const wsh = e.target.closest('.md-shift');
+    const dchip = e.target.closest('.md-dchip');
+    if (dchip) { mobileDayIdx = Number(dchip.dataset.idx); renderPlanning(); return; }
+    const wsh = e.target.closest('.md-shift, .md-hero, .md-row2');
     if (wsh) { openShiftModal(wsh.dataset.id); return; }
     const chip = e.target.closest('.md-nochip');
     if (chip) { openShiftModal(null, { date: chip.dataset.date }); return; }

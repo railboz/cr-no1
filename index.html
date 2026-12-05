@@ -29,6 +29,7 @@
   </nav>
 
   <div class="topbar-right">
+    <button type="button" class="top-sync hidden" id="topSyncBtn" title="Synchroniser Skello">⟳ Sync</button>
     <span class="save-state" id="saveState" title="Vos données sont sauvegardées dans ce navigateur">Sauvegarde locale</span>
     <div class="avatar-wrap">
       <button type="button" class="avatar" id="avatarBtn" title="Menu">?</button>
@@ -283,14 +284,15 @@
 </dialog>
 
 <dialog id="icsModal">
-  <div class="dialog-head"><h3>📅 Importer depuis Skello</h3><button type="button" class="icon-btn" id="icsCancel" title="Fermer">✕</button></div>
+  <div class="dialog-head"><h3>Importer depuis Skello</h3><button type="button" class="icon-btn" id="icsCancel" title="Fermer">✕</button></div>
   <div class="dialog-body">
-    <div class="help-line">
-      Dans Skello : <b>Mon profil → Synchroniser le calendrier</b>, copiez l'URL affichée.<br>
-      Vos créneaux deviennent des <b>shifts</b> et vos journées de congés des <b>absences</b>. Les doublons sont ignorés.
-    </div>
+    <ol class="steps">
+      <li><span class="step-n">1</span><span>Dans Skello : <b>Mon profil → Synchroniser le calendrier</b></span></li>
+      <li><span class="step-n">2</span><span>Copiez l’URL et collez-la ci-dessous</span></li>
+    </ol>
+    <p class="muted small steps-note">Vos créneaux deviennent des <b>shifts</b> et vos journées de congés des <b>absences</b>. Les doublons sont ignorés.</p>
     <div class="help-line ext hidden" id="extSyncNote">🔐 <b>Extension Firefox</b> : la récupération directe depuis Skello est autorisée (permission accordée à l'installation). Tant qu'elle fonctionne, aucun relais n'est sollicité. Si elle échoue : un relais privé configuré est utilisé seul ; sans relais privé, les relais publics ne le sont que si vous les autorisez ci-dessous — votre URL et son jeton transitent alors par un serveur tiers.</div>
-    <label class="field"><span>URL du calendrier Skello (copiée depuis « Synchroniser le calendrier »)</span>
+    <label class="field"><span>URL du calendrier</span>
       <div class="row">
         <input type="url" id="icsUrl" placeholder="https://api.skello.io/users/…/feeds/ics/…">
         <button type="button" class="btn primary" id="icsSaveUrlBtn">Enregistrer</button>
@@ -300,6 +302,9 @@
       <span class="muted small" id="icsLastSync">Jamais synchronisé</span>
       <button type="button" class="btn ghost" id="icsSyncNowBtn">⟳ Synchroniser maintenant</button>
     </div>
+    <details class="adv" id="icsAdvanced">
+      <summary><span><b>Options avancées</b><span class="muted small">Relais privé · fichier .ics · collage</span></span><svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+      <div class="adv-body">
     <label class="field"><span>Relais privé (optionnel)</span>
       <input type="url" id="icsRelayUrl" inputmode="url" autocomplete="url" placeholder="https://relais.exemple.fr ou http://localhost:8080" aria-describedby="icsRelayHelp icsRelayError">
     </label>
@@ -321,6 +326,8 @@
       <button type="button" class="btn primary" id="icsParseBtn">Analyser et importer</button>
     </div>
     <p class="muted small" style="margin:0">💡 Vous pouvez aussi glisser-déposer un fichier .ics directement dans la fenêtre.</p>
+      </div>
+    </details>
   </div>
 </dialog>
 <input type="file" id="icsFile" accept=".ics,text/calendar" hidden>
