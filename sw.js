@@ -13,7 +13,7 @@
    ============================================================ */
 'use strict';
 
-const CACHE = 'creno-v16';
+const CACHE = 'creno-v17';
 const ASSETS = [
   './',
   './index.html',
